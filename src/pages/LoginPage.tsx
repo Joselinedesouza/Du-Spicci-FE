@@ -190,7 +190,7 @@ export default function LoginPage({ onLogin, initialMessage, resetToken, onLeave
                   autoCorrect="off"
                   spellCheck={false}
                   required
-                  placeholder="Per esempio: joseline_99"
+                  placeholder="Scegli il tuo nickname"
                 />
                 <span className="field-hint">
                   Da 3 a 40 caratteri: lettere, numeri e _. Inizia con una lettera. Serve agli altri

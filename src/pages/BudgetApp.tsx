@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, getBudget, getCategories, getExpenses, getSummary, logout } from '../api'
 import type { Category, Expense, MonthlyBudget, SavingType, Summary, User } from '../types'
 import { changeMonth, errorMessage, formatMonth, today } from '../utils'
@@ -89,6 +89,8 @@ interface Props {
 
 export default function BudgetApp({ user, onLogout, onSessionExpired, onUserUpdated }: Props) {
   const [page, setPage] = useState<Page>('overview')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const [month, setMonth] = useState(today().slice(0, 7))
   const [categories, setCategories] = useState<Category[]>([])
   const [budget, setBudget] = useState<MonthlyBudget | null>(null)
@@ -290,17 +292,51 @@ export default function BudgetApp({ user, onLogout, onSessionExpired, onUserUpda
 
   return (
     <div className="app-layout">
-      <aside className="sidebar">
-        <button
-          type="button"
-          className="brand-button"
-          aria-label="DU’ SPICCI, vai alla panoramica"
-          onClick={() => setPage('overview')}
-        >
-          <Brand />
-        </button>
+      <aside
+        className="sidebar"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && menuOpen) {
+            setMenuOpen(false)
+            menuButton.current?.focus()
+          }
+        }}
+      >
+        <div className="sidebar-top">
+          <button
+            type="button"
+            className="brand-button"
+            aria-label="DU’ SPICCI, vai alla panoramica"
+            onClick={() => {
+              setPage('overview')
+              setMenuOpen(false)
+            }}
+          >
+            <Brand />
+          </button>
+          <button
+            ref={menuButton}
+            type="button"
+            className="mobile-menu-toggle"
+            aria-label={menuOpen ? 'Chiudi menu' : 'Apri menu'}
+            aria-expanded={menuOpen}
+            aria-controls="main-navigation"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <Icon name={menuOpen ? 'close' : 'menu'} size={22} />
+            <span>Menu</span>
+            {notifications.inbox.unreadCount > 0 && (
+              <span className="notification-badge" aria-label="Notifiche non lette">
+                {notifications.inbox.unreadCount > 99 ? '99+' : notifications.inbox.unreadCount}
+              </span>
+            )}
+          </button>
+        </div>
         <span className="workspace-label">IL TUO SPAZIO</span>
-        <nav className="main-navigation" aria-label="Navigazione principale">
+        <nav
+          id="main-navigation"
+          className={`main-navigation${menuOpen ? ' is-open' : ''}`}
+          aria-label="Navigazione principale"
+        >
           {navigation.map((item) => (
             <button
               key={item.id}
@@ -311,6 +347,8 @@ export default function BudgetApp({ user, onLogout, onSessionExpired, onUserUpda
                 setPage(item.id)
                 setSelectedCategory('')
                 setNotice('')
+                setMenuOpen(false)
+                if (menuOpen) menuButton.current?.focus()
               }}
             >
               <Icon name={item.icon} />
