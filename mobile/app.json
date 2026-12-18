@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "DU' SPICCI Test",
+    "slug": "duspicci-test",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "it.duspicci.app.test",
+      "versionCode": 1,
+      "allowBackup": false,
+      "permissions": ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.VIBRATE"],
+      "adaptiveIcon": {
+        "backgroundColor": "#f6f7f1",
+        "foregroundImage": "./assets/icon.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": ["./plugins/withTestSigning.js"],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
