@@ -1,0 +1,49 @@
+name: Verifica avvio Android
+
+on:
+  workflow_run:
+    workflows: ['Android APK per i test']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag della release APK da verificare
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  avvio:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.event.inputs.release_tag || format('android-test-{0}', github.event.workflow_run.run_number) }}
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Scarica APK della build completata
+        run: gh release download "$RELEASE_TAG" --pattern 'DU-Spicci.apk'
+      - name: Prepara emulatore gratuito
+        run: |
+          sudo chmod 666 /dev/kvm
+          sdkmanager 'system-images;android-35;google_apis;x86_64' 'emulator'
+          echo no | avdmanager create avd --name duspicci-check --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd duspicci-check -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 2048 -feature -Vulkan > emulator.log 2>&1 &
+      - name: Verifica avvio e schermata di login
+        run: |
+          curl --fail --retry 5 --retry-all-errors --retry-delay 10 --max-time 120 https://duspicci-api.onrender.com/api/health
+          node .github/scripts/android-smoke.cjs
+      - name: Pubblica schermata verificata
+        run: gh release upload "$RELEASE_TAG" DU-Spicci-android.png --clobber
+      - name: Diagnostica in caso di errore
+        if: failure()
+        run: |
+          tail -60 emulator.log || true
+          adb logcat -d -s AndroidRuntime ReactNativeJS || true
