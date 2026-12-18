@@ -75,7 +75,7 @@ export default function App() {
             allowFileAccess={false}
             setSupportMultipleWindows={false}
             webviewDebuggingEnabled={__DEV__}
-            applicationNameForUserAgent="DuSpicciAndroid/0.1"
+            applicationNameForUserAgent="DuSpicciAndroid/1.0"
           />
         )}
         {(loading || failed) && (

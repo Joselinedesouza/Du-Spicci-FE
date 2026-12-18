@@ -6,7 +6,7 @@ L'app contiene il proprio codice JavaScript e non richiede Expo Go, un account E
 
 ## Installazione per i colleghi
 
-Scaricare `DU-Spicci-test.apk` dalla sezione Releases del repository e aprirlo sul telefono Android. Se richiesto da Android, autorizzare l'installazione da quel browser o gestore file. La build supporta ARM64 e x86_64; non è un file per iPhone.
+Scaricare `DU-Spicci.apk` dalla sezione Releases del repository e aprirlo sul telefono Android. Se richiesto da Android, autorizzare l'installazione da quel browser o gestore file. La build supporta ARM64 e x86_64; non è un file per iPhone.
 
 Al primo utilizzo creare un account nell'app oppure accedere con un account già creato sul sito online. Gli utenti del database locale del PC non vengono trasferiti automaticamente. Non sono inclusi utenti o password di prova.
 

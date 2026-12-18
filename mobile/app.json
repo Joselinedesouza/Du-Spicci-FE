@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "DU' SPICCI Test",
+    "name": "DU' SPICCI",
     "slug": "duspicci-test",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -10,7 +10,7 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "it.duspicci.app.test",
+      "package": "it.duspicci.app",
       "versionCode": 1,
       "allowBackup": false,
       "permissions": ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"],
@@ -21,7 +21,7 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["./plugins/withTestSigning.js"],
+    "plugins": ["./plugins/withAndroidBuild.js", "./plugins/withTestSigning.js"],
     "web": {
       "favicon": "./assets/favicon.png"
     }

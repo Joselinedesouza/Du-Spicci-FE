@@ -18,7 +18,7 @@ concurrency:
 jobs:
   apk:
     # Runner standard, senza cache e senza storage degli artifact Actions.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     defaults:
       run:
@@ -27,6 +27,7 @@ jobs:
       CI: '1'
       DUSPICCI_STORE_PASSWORD: ${{ secrets.DUSPICCI_STORE_PASSWORD }}
       DUSPICCI_KEYSTORE_FILE: ${{ github.workspace }}/duspicci-test.jks
+      DUSPICCI_NDK_VERSION: '27.3.13750724'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -58,6 +59,7 @@ jobs:
       - name: Compila APK autonomo
         working-directory: mobile/android
         run: |
+          test -d "$ANDROID_HOME/ndk/$DUSPICCI_NDK_VERSION"
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,x86_64 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
       - name: Verifica firma e contenuto
@@ -67,11 +69,11 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
           "$BUILD_TOOLS/aapt2" dump badging "$APK" > apk-badging.txt
           sed -n '1,8p' apk-badging.txt
-          grep "package: name='it.duspicci.app.test'" apk-badging.txt
+          grep "package: name='it.duspicci.app'" apk-badging.txt
           unzip -l "$APK" | grep 'assets/index.android.bundle'
-          cp "$APK" ../DU-Spicci-test.apk
+          cp "$APK" ../DU-Spicci.apk
           cd ..
-          sha256sum DU-Spicci-test.apk > DU-Spicci-test.apk.sha256
+          sha256sum DU-Spicci.apk > DU-Spicci.apk.sha256
       - name: Pubblica download gratuito
         working-directory: .
         env:
@@ -79,7 +81,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: android-test-${{ github.run_number }}
         run: |
-          gh release create "$RELEASE_TAG" DU-Spicci-test.apk DU-Spicci-test.apk.sha256 \
+          gh release create "$RELEASE_TAG" DU-Spicci.apk DU-Spicci.apk.sha256 \
             --target "$GITHUB_SHA" --prerelease \
-            --title "DU' SPICCI Android - test ${{ github.run_number }}" \
-            --notes "APK di test React Native con interfaccia web. Richiede Internet e funziona con il PC spento. Scaricare DU-Spicci-test.apk. Supporta telefoni Android ARM64 ed emulatori x86_64. Il primo accesso può richiedere più tempo per il risveglio del backend gratuito."
+            --title "DU' SPICCI Android 1.0 - build ${{ github.run_number }}" \
+            --notes "APK React Native con interfaccia web e menu mobile. Richiede Internet e funziona con il PC spento. Scaricare DU-Spicci.apk. Supporta telefoni Android ARM64 ed emulatori x86_64. Il primo accesso può richiedere più tempo per il risveglio del backend gratuito."
