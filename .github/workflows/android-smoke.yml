@@ -49,14 +49,12 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/duspicci-check.avd" > "$ANDROID_AVD_HOME/duspicci-check.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx duspicci-check
           nohup "$ANDROID_HOME/emulator/emulator" -avd duspicci-check -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 2048 -feature -Vulkan > emulator.log 2>&1 &
-      - name: Verifica avvio e schermata di login
+      - name: Verifica processo Android e interfaccia
         run: |
           curl --fail --retry 5 --retry-all-errors --retry-delay 10 --max-time 120 https://duspicci-api.onrender.com/api/health
           node .github/scripts/android-smoke.cjs
-      - name: Pubblica schermata verificata
-        run: gh release upload "$RELEASE_TAG" DU-Spicci-android.png --clobber
       - name: Diagnostica in caso di errore
         if: failure()
         run: |
           tail -60 emulator.log || true
-          timeout 15s adb logcat -d -s AndroidRuntime ReactNativeJS || true
+          timeout 15s adb logcat -d -s AndroidRuntime ReactNativeJS chromium WebViewFactory || true
