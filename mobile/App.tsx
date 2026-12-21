@@ -13,6 +13,14 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [errorCode, setErrorCode] = useState('');
+  const [retryScheduled, setRetryScheduled] = useState(false);
+  const retries = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+  }, []);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -24,9 +32,33 @@ export default function App() {
   }, [canGoBack, failed]);
 
   function retry() {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+    setRetryScheduled(false);
+    retries.current = 0;
+    setErrorCode('');
     setFailed(false);
     setLoading(true);
     setReloadKey((value) => value + 1);
+  }
+
+  function loadingFailed(code: string, temporary: boolean) {
+    // Conserviamo solo il codice tecnico, mai URL, cookie o dati dell'account.
+    setErrorCode(code);
+    if (retryTimer.current) return;
+    setLoading(false);
+    setFailed(true);
+    if (temporary && retries.current < 2) {
+      retries.current += 1;
+      setRetryScheduled(true);
+      retryTimer.current = setTimeout(() => {
+        retryTimer.current = null;
+        setRetryScheduled(false);
+        setFailed(false);
+        setLoading(true);
+        setReloadKey((value) => value + 1);
+      }, 5000);
+    }
   }
 
   function allowNavigation(url: string) {
@@ -58,13 +90,15 @@ export default function App() {
             onNavigationStateChange={(state) => setCanGoBack(state.canGoBack)}
             onLoadStart={() => setLoading(true)}
             onLoadEnd={() => setLoading(false)}
-            onError={() => { setLoading(false); setFailed(true); }}
+            onError={({ nativeEvent }) => {
+              const reason = nativeEvent.description.match(/\bERR_[A-Z0-9_]+\b/)?.[0];
+              loadingFailed(reason ?? `ANDROID_${nativeEvent.code}`, [-2, -6, -7, -8].includes(nativeEvent.code));
+            }}
             onHttpError={({ nativeEvent }) => {
               // Un 401 sulle API prima del login è normale: non oscuriamo la pagina.
               const isMainPage = nativeEvent.url.split('?')[0] === APP_URL + '/' || nativeEvent.url === APP_URL;
               if (isMainPage && nativeEvent.statusCode >= 400) {
-                setLoading(false);
-                setFailed(true);
+                loadingFailed(`HTTP_${nativeEvent.statusCode}`, [408, 429, 502, 503, 504].includes(nativeEvent.statusCode));
               }
             }}
             javaScriptEnabled
@@ -75,7 +109,7 @@ export default function App() {
             allowFileAccess={false}
             setSupportMultipleWindows={false}
             webviewDebuggingEnabled={__DEV__}
-            applicationNameForUserAgent="DuSpicciAndroid/1.0"
+            applicationNameForUserAgent="DuSpicciAndroid/1.0.1"
           />
         )}
         {(loading || failed) && (
@@ -84,9 +118,14 @@ export default function App() {
             {failed ? (
               <>
                 <Text style={styles.title}>Non riesco a collegarmi</Text>
-                <Text style={styles.text}>Controlla la connessione e riprova tra poco.</Text>
+                <Text style={styles.text}>Il caricamento nell'app non è riuscito. Puoi riprovare o aprire DU' SPICCI nel browser.</Text>
+                <Text selectable style={styles.text}>Versione 1.0.1 · Codice: {errorCode}</Text>
+                {retryScheduled && <Text style={styles.text}>Riprovo automaticamente tra pochi secondi…</Text>}
                 <Pressable accessibilityRole="button" onPress={retry} style={styles.button}>
                   <Text style={styles.buttonText}>Riprova</Text>
+                </Pressable>
+                <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL(APP_URL).catch(() => undefined); }} style={styles.button}>
+                  <Text style={styles.buttonText}>Apri nel browser</Text>
                 </Pressable>
               </>
             ) : (
