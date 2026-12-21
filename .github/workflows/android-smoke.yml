@@ -23,6 +23,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ github.event.inputs.release_tag || format('android-test-{0}', github.event.workflow_run.run_number) }}
       ANDROID_SERIAL: emulator-5554
+      ANDROID_USER_HOME: ${{ runner.temp }}/android-user
+      ANDROID_AVD_HOME: ${{ runner.temp }}/android-user/avd
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -41,7 +43,11 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm
           sdkmanager 'system-images;android-35;google_apis;x86_64' 'emulator'
-          echo no | avdmanager create avd --name duspicci-check --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --name duspicci-check --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --path "$ANDROID_AVD_HOME/duspicci-check.avd" --force
+          test -s "$ANDROID_AVD_HOME/duspicci-check.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/duspicci-check.avd" > "$ANDROID_AVD_HOME/duspicci-check.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx duspicci-check
           nohup "$ANDROID_HOME/emulator/emulator" -avd duspicci-check -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 2048 -feature -Vulkan > emulator.log 2>&1 &
       - name: Verifica avvio e schermata di login
         run: |
@@ -53,4 +59,4 @@ jobs:
         if: failure()
         run: |
           tail -60 emulator.log || true
-          adb logcat -d -s AndroidRuntime ReactNativeJS || true
+          timeout 15s adb logcat -d -s AndroidRuntime ReactNativeJS || true

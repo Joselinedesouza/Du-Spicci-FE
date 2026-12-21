@@ -5,7 +5,12 @@ const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 
 async function main() {
   let ready = false;
-  for (let attempt = 0; attempt < 60; attempt++) {
+  const bootDeadline = Date.now() + 300000;
+  while (Date.now() < bootDeadline) {
+    const log = fs.existsSync('emulator.log') ? fs.readFileSync('emulator.log', 'utf8') : '';
+    if (/PANIC|Unknown AVD name|Could not find required/i.test(log)) {
+      throw new Error('Emulatore non disponibile: ' + log.trim().split('\n').slice(-3).join(' '));
+    }
     try { ready = adb('shell', 'getprop', 'sys.boot_completed').trim() === '1'; } catch {}
     if (ready) break;
     await pause(5000);
