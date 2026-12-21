@@ -23,8 +23,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ github.event.inputs.release_tag || format('android-test-{0}', github.event.workflow_run.run_number) }}
       ANDROID_SERIAL: emulator-5554
-      ANDROID_USER_HOME: ${{ runner.temp }}/android-user
-      ANDROID_AVD_HOME: ${{ runner.temp }}/android-user/avd
+      ANDROID_USER_HOME: ${{ github.workspace }}/.android
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.android/avd
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
