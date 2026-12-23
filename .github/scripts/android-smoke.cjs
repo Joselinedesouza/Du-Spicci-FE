@@ -25,11 +25,9 @@ async function main() {
   adb('logcat', '-c');
   adb('shell', 'wm', 'dismiss-keyguard');
   adb('shell', 'am', 'start', '-W', '-n', 'it.duspicci.app/.MainActivity');
-  const interfaceDeadline = Date.now() + 180000;
+  const interfaceDeadline = Date.now() + 360000;
   let previousState = '';
-  let attempt = 0;
   while (Date.now() < interfaceDeadline) {
-    attempt++;
     await pause(5000);
     const crash = adb('logcat', '-d', '-s', 'AndroidRuntime');
     if (crash.includes('FATAL EXCEPTION') && /Process: it\.duspicci\.app(?:,|\s)/.test(crash)) {
@@ -48,7 +46,7 @@ async function main() {
     const foreground = activity.split('\n').some((line) =>
       /(?:mResumedActivity|topResumedActivity)/.test(line) && line.includes('it.duspicci.app/'));
     const webViewPresent = /(?:android\.webkit\.WebView|RNCWebView)/.test(screen);
-    const nativeError = screen.includes('Non riesco a collegarmi');
+    const nativeError = screen.includes('Non riesco a collegarmi') || screen.includes('Il servizio non è ancora disponibile');
     const nativeLoading = screen.includes('Un momento');
     const loginVisible = screen.includes('Accedi') && screen.includes('Crea account') && /password/i.test(screen);
     // Solo indicatori tecnici: niente testi della schermata, indirizzi o immagini nei log pubblici.
@@ -58,13 +56,7 @@ async function main() {
       console.log('APK installato: schermata di accesso visibile su Android 15, senza Metro o Expo Go.');
       return;
     }
-    // Alcune WebView non espongono i controlli HTML a UIAutomator.
-    // In quel caso verifichiamo il processo e il contenitore, senza dichiarare verificato il login.
     if (nativeError) throw new Error('L’app ha mostrato un errore di collegamento.');
-    if (attempt >= 4 && appRunning && foreground && webViewPresent && !nativeLoading) {
-      console.log('APK installato e avviato su Android 15: processo attivo, WebView presente, nessun errore nativo. Controlli HTML non leggibili da UIAutomator: login da verificare manualmente.');
-      return;
-    }
   }
   throw new Error('Avvio dell’interfaccia non confermato. Ultimo stato tecnico: ' + previousState);
 }

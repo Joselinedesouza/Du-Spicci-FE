@@ -31,3 +31,10 @@ npx expo start
 ```
 
 Per compilare Android localmente servono JDK e Android SDK. La cartella `android/` è generata da `npx expo prebuild --platform android` e non viene versionata. Il plugin `plugins/withTestSigning.js` imposta la firma usando le variabili private durante la build GitHub.
+
+## Avvio dopo inattivita
+
+La versione 1.0.2 verifica /api/health prima di aprire la pagina. Attende fino a quattro minuti con richieste distanziate, ciascuna con timeout, e annulla l'attesa quando viene smontata l'app. I 503 temporanei non vengono presentati subito come errori di connessione. Non vengono ritentate operazioni di salvataggio e non ci sono ping periodici in background. Il test Android deve trovare la schermata di accesso; la sola presenza della WebView non basta.
+
+Test dell'avvio: node --test server-readiness.test.mjs
+

@@ -40,6 +40,7 @@ jobs:
       - name: Dipendenze e controllo TypeScript
         run: |
           npm ci
+          node --test server-readiness.test.mjs
           npm run typecheck
           npx expo install --check
       - name: Prepara la firma privata

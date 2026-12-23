@@ -1,77 +1,69 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import { APP_URL, ServerUnavailable, STARTUP_TIMEOUT_MS, waitForServer } from './server-readiness';
 
-const APP_URL = 'https://duspicci-api.onrender.com';
+type Phase = 'waiting' | 'opening' | 'ready' | 'error';
 
-// Prima versione Android: interfaccia web, API e cookie sullo stesso dominio.
 export default function App() {
   const browser = useRef<WebView<object>>(null);
   const [canGoBack, setCanGoBack] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [phase, setPhase] = useState<Phase>('waiting');
+  const [cycle, setCycle] = useState(0);
   const [errorCode, setErrorCode] = useState('');
-  const [retryScheduled, setRetryScheduled] = useState(false);
-  const retries = useRef(0);
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const generation = useRef(0);
+  const deadline = useRef(0);
 
-  useEffect(() => () => {
-    if (retryTimer.current) clearTimeout(retryTimer.current);
-  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    if (!deadline.current) deadline.current = Date.now() + STARTUP_TIMEOUT_MS;
+    void waitForServer({
+      signal: controller.signal,
+      timeoutMs: Math.max(0, deadline.current - Date.now()),
+      initialDelayMs: cycle ? 5000 : 0,
+    }).then(() => {
+      if (!controller.signal.aborted) setPhase('opening');
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      setErrorCode(error instanceof ServerUnavailable ? error.code : 'NETWORK_UNREACHABLE');
+      setPhase('error');
+    });
+    return () => controller.abort();
+  }, [cycle]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!canGoBack || failed) return false;
+      if (!canGoBack || phase !== 'ready') return false;
       browser.current?.goBack();
       return true;
     });
     return () => subscription.remove();
-  }, [canGoBack, failed]);
+  }, [canGoBack, phase]);
 
-  function retry() {
-    if (retryTimer.current) clearTimeout(retryTimer.current);
-    retryTimer.current = null;
-    setRetryScheduled(false);
-    retries.current = 0;
-    setErrorCode('');
-    setFailed(false);
-    setLoading(true);
-    setReloadKey((value) => value + 1);
+  function restart(manual: boolean) {
+    if (manual) deadline.current = 0;
+    setCanGoBack(false);
+    setPhase('waiting');
+    generation.current += 1;
+    setCycle(generation.current);
   }
 
   function loadingFailed(code: string, temporary: boolean) {
-    // Conserviamo solo il codice tecnico, mai URL, cookie o dati dell'account.
+    if (generation.current !== cycle) return;
     setErrorCode(code);
-    if (retryTimer.current) return;
-    setLoading(false);
-    setFailed(true);
-    if (temporary && retries.current < 2) {
-      retries.current += 1;
-      setRetryScheduled(true);
-      retryTimer.current = setTimeout(() => {
-        retryTimer.current = null;
-        setRetryScheduled(false);
-        setFailed(false);
-        setLoading(true);
-        setReloadKey((value) => value + 1);
-      }, 5000);
+    if (temporary && (!deadline.current || Date.now() < deadline.current)) restart(false);
+    else {
+      generation.current += 1;
+      setPhase('error');
     }
   }
 
   function allowNavigation(url: string) {
     if (url === 'about:blank') return true;
-    try {
-      if (new URL(url).origin === APP_URL) return true;
-    } catch {
-      return false;
-    }
-    // I siti esterni si aprono nel browser del telefono.
-    if (/^(https:|mailto:|tel:)/i.test(url)) {
-      void Linking.openURL(url).catch(() => undefined);
-    }
+    try { if (new URL(url).origin === APP_URL) return true; } catch { return false; }
+    if (/^(https:|mailto:|tel:)/i.test(url)) void Linking.openURL(url).catch(() => undefined);
     return false;
   }
 
@@ -79,26 +71,28 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.screen}>
         <StatusBar style="dark" />
-        {!failed && (
+        {(phase === 'opening' || phase === 'ready') && (
           <WebView<object>
-            key={reloadKey}
+            key={cycle}
             ref={browser}
-            source={{ uri: APP_URL }}
+            source={{ uri: APP_URL + '/' }}
             style={styles.browser}
-            originWhitelist={['https://duspicci-api.onrender.com', 'about:blank']}
+            originWhitelist={[APP_URL, 'about:blank']}
             onShouldStartLoadWithRequest={(request) => allowNavigation(request.url)}
             onNavigationStateChange={(state) => setCanGoBack(state.canGoBack)}
-            onLoadStart={() => setLoading(true)}
-            onLoadEnd={() => setLoading(false)}
+            onLoad={() => {
+              if (generation.current !== cycle) return;
+              setErrorCode('');
+              setPhase('ready');
+            }}
             onError={({ nativeEvent }) => {
               const reason = nativeEvent.description.match(/\bERR_[A-Z0-9_]+\b/)?.[0];
               loadingFailed(reason ?? `ANDROID_${nativeEvent.code}`, [-2, -6, -7, -8].includes(nativeEvent.code));
             }}
             onHttpError={({ nativeEvent }) => {
-              // Un 401 sulle API prima del login è normale: non oscuriamo la pagina.
-              const isMainPage = nativeEvent.url.split('?')[0] === APP_URL + '/' || nativeEvent.url === APP_URL;
-              if (isMainPage && nativeEvent.statusCode >= 400) {
-                loadingFailed(`HTTP_${nativeEvent.statusCode}`, [408, 429, 502, 503, 504].includes(nativeEvent.statusCode));
+              const page = nativeEvent.url.split(/[?#]/)[0];
+              if ((page === APP_URL || page === APP_URL + '/') && nativeEvent.statusCode >= 400) {
+                loadingFailed(`HTTP_${nativeEvent.statusCode}`, [408, 429, 500, 502, 503, 504].includes(nativeEvent.statusCode));
               }
             }}
             javaScriptEnabled
@@ -109,33 +103,34 @@ export default function App() {
             allowFileAccess={false}
             setSupportMultipleWindows={false}
             webviewDebuggingEnabled={__DEV__}
-            applicationNameForUserAgent="DuSpicciAndroid/1.0.1"
+            applicationNameForUserAgent="DuSpicciAndroid/1.0.2"
           />
         )}
-        {(loading || failed) && (
-          <View style={styles.message}>
+        {phase !== 'ready' && (
+          <ScrollView style={styles.overlay} contentContainerStyle={styles.message}>
             <Text style={styles.brand}>DU' SPICCI</Text>
-            {failed ? (
+            {phase === 'error' ? (
               <>
-                <Text style={styles.title}>Non riesco a collegarmi</Text>
-                <Text style={styles.text}>Il caricamento nell'app non è riuscito. Puoi riprovare o aprire DU' SPICCI nel browser.</Text>
-                <Text selectable style={styles.text}>Versione 1.0.1 · Codice: {errorCode}</Text>
-                {retryScheduled && <Text style={styles.text}>Riprovo automaticamente tra pochi secondi…</Text>}
-                <Pressable accessibilityRole="button" onPress={retry} style={styles.button}>
+                <Text style={styles.title}>Il servizio non è ancora disponibile</Text>
+                <Text style={styles.text}>Il collegamento non è riuscito dopo l'attesa. Puoi riprovare o aprire l'app nel browser.</Text>
+                <Text selectable style={styles.text}>Versione 1.0.2 · Codice: {errorCode}</Text>
+                <Pressable accessibilityRole="button" onPress={() => restart(true)} style={styles.button}>
                   <Text style={styles.buttonText}>Riprova</Text>
-                </Pressable>
-                <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL(APP_URL).catch(() => undefined); }} style={styles.button}>
-                  <Text style={styles.buttonText}>Apri nel browser</Text>
                 </Pressable>
               </>
             ) : (
               <>
                 <ActivityIndicator size="large" color="#256553" />
                 <Text style={styles.title}>Un momento…</Text>
-                <Text style={styles.text}>Il primo accesso può richiedere un po' più tempo.</Text>
+                <Text style={styles.text}>{phase === 'waiting'
+                  ? "Attendiamo che il server sia pronto. Al primo accesso possono servire alcuni minuti; l'app continua automaticamente."
+                  : 'Stiamo aprendo il tuo spazio…'}</Text>
               </>
             )}
-          </View>
+            <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL(APP_URL).catch(() => undefined); }} style={styles.button}>
+              <Text style={styles.buttonText}>Apri nel browser</Text>
+            </Pressable>
+          </ScrollView>
         )}
       </SafeAreaView>
     </SafeAreaProvider>
@@ -145,7 +140,8 @@ export default function App() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#f6f7f1' },
   browser: { flex: 1, backgroundColor: '#f6f7f1' },
-  message: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f6f7f1', padding: 28, gap: 18 },
+  overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: '#f6f7f1' },
+  message: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 18 },
   brand: { color: '#256553', fontSize: 28, fontWeight: '800', marginBottom: 16 },
   title: { color: '#183a31', fontSize: 20, fontWeight: '600', textAlign: 'center' },
   text: { color: '#526b61', fontSize: 16, textAlign: 'center', lineHeight: 24 },
