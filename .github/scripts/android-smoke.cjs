@@ -47,10 +47,11 @@ async function main() {
       /(?:mResumedActivity|topResumedActivity)/.test(line) && line.includes('it.duspicci.app/'));
     const webViewPresent = /(?:android\.webkit\.WebView|RNCWebView)/.test(screen);
     const nativeError = screen.includes('Non riesco a collegarmi') || screen.includes('Il servizio non è ancora disponibile');
+    const failureCode = screen.match(/\b(?:HTTP_\d{3}|NETWORK_(?:TIMEOUT|UNREACHABLE)|SERVER_START(?:ING|_TIMEOUT)|ERR_[A-Z0-9_]+|ANDROID_-?\d+)\b/)?.[0] || '';
     const nativeLoading = screen.includes('Un momento');
     const loginVisible = screen.includes('Accedi') && screen.includes('Crea account') && /password/i.test(screen);
     // Solo indicatori tecnici: niente testi della schermata, indirizzi o immagini nei log pubblici.
-    const state = JSON.stringify({ appRunning, foreground, hierarchyAvailable: !!screen, webViewPresent, nativeError, nativeLoading, loginVisible });
+    const state = JSON.stringify({ appRunning, foreground, hierarchyAvailable: !!screen, webViewPresent, nativeError, nativeLoading, loginVisible, failureCode });
     if (state !== previousState) { console.log('Stato avvio Android: ' + state); previousState = state; }
     if (appRunning && foreground && loginVisible) {
       console.log('APK installato: schermata di accesso visibile su Android 15, senza Metro o Expo Go.');
