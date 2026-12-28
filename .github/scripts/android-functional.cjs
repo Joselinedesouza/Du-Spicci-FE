@@ -85,7 +85,7 @@ async function loginUI(client) {
   await top();
   // Gli unici dati digitati sono credenziali casuali di account riservati alla prova.
   await fill(0, client.email); await fill(1, client.password);
-  await tap('Accedi'); await top(); await waitText('Ogni spicciolo conta.');
+  await tap('Entra nel tuo spazio'); await top(); await waitText('Ogni spicciolo conta.');
 }
 
 async function main() {
