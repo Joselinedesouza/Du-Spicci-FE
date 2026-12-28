@@ -167,11 +167,12 @@ async function main() {
   assert.equal((await a.request('/summary?month=' + month)).availableCents, 100000);
   assert.equal((await a.request(base + '/balance?month=' + month)).balanceCents, -1200);
   await visibleSharedNote('QA_condivisa');
-  await a.request(base + '/settlements', 'POST', { amountCents: 1200, date, note: 'QA_rimborso' });
+  await top(); await tap('Registra il mio rimborso'); await tap('Registra rimborso');
+  await eventually(async () => (await a.request(base + '/balance?month=' + month)).balanceCents === 0);
   assert.equal((await a.request(base + '/balance?month=' + month)).balanceCents, 0);
   assert.equal((await a.request('/summary?month=' + month)).availableCents, 98800);
   assert.equal((await b.request('/summary?month=' + month)).availableCents, 98200);
-  await visibleSharedNote('QA_rimborso'); pass(stage);
+  await visibleSharedNote('Rimborso spese condivise'); pass(stage);
   stage = 'Persistenza sessione al riavvio APK';
   adb('shell', 'am', 'force-stop', 'it.duspicci.app');
   adb('shell', 'am', 'start', '-W', '-n', 'it.duspicci.app/.MainActivity');
