@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const BASE = 'https://duspicci-api.onrender.com';
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let stage = 'Preparazione';
+const issues = [];
+let inModal = false;
 const pass = (name) => console.log('PASS: ' + name);
 function adb(...args) {
   try { return execFileSync('adb', args, { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] }); }
@@ -13,15 +15,17 @@ const decode = (value) => value.replace(/&quot;/g, '"').replace(/&apos;/g, "'").
 function screen() {
   adb('shell', 'uiautomator', 'dump', '--compressed', '/sdcard/duspicci-qa.xml');
   const xml = adb('exec-out', 'cat', '/sdcard/duspicci-qa.xml');
-  return [...xml.matchAll(/<node\b[^>]+>/g)].map(([tag]) => {
+  const nodes = [...xml.matchAll(/<node\b[^>]+>/g)].map(([tag]) => {
     const a = Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, decode(v)]));
     const b = [...(a.bounds || '').matchAll(/\d+/g)].map((m) => Number(m[0]));
     return { label: a['content-desc'] || a.text || '', kind: a.class || '', clickable: a.clickable === 'true', enabled: a.enabled !== 'false', b };
   }).filter((n) => n.b.length === 4 && n.b[2] > n.b[0] && n.b[3] > n.b[1]);
+  inModal = nodes.some((n) => n.label === 'Chiudi finestra');
+  return nodes;
 }
 let width = 1080, height = 2400;
-function swipe(up) { adb('shell', 'input', 'swipe', String(width / 2 | 0), String(height * (up ? .75 : .3) | 0), String(width / 2 | 0), String(height * (up ? .3 : .8) | 0), '300'); }
-async function top() { for (let i = 0; i < 4; i++) swipe(false); await pause(300); }
+function swipe(up) { const x = String(width * (inModal ? .5 : .96) | 0); adb('shell', 'input', 'swipe', x, String(height * (up ? .75 : .3) | 0), x, String(height * (up ? .3 : .8) | 0), '300'); }
+async function top() { screen(); for (let i = 0; i < 6; i++) swipe(false); await pause(300); }
 async function find(label, clickable = false) {
   for (let i = 0; i < 8; i++) {
     const found = screen().filter((n) => (n.label === label || n.label.startsWith(label + ' ')) && (!clickable || n.clickable) && n.enabled && n.b[1] < height - 90);
@@ -64,6 +68,17 @@ async function eventually(check) {
   for (let i = 0; i < 25; i++) { if (await check()) return; await pause(1000); }
   throw new Error('SAVED_DATA_NOT_CONFIRMED');
 }
+async function visibleSharedNote(note) {
+  await top();
+  try { await waitText(note); pass('Visualizzazione APK: ' + note); }
+  catch {
+    issues.push('Visualizzazione APK: ' + note);
+    const nodes = screen();
+    const flags = Object.fromEntries(['Il registro con', 'Nessun movimento condiviso', 'Aggiorna registro', 'Caricamento del registro', 'Con chi condividi', 'Il tuo nickname', 'Facciamo i conti', 'La protezione della sessione'].map((text) => [text, nodes.some((n) => n.label.includes(text))]));
+    console.log('FAIL: Visualizzazione APK: ' + note + ' (UI_RESULT_NOT_FOUND)');
+    console.log('Indicatori tecnici del registro: ' + JSON.stringify(flags));
+  }
+}
 class Client {
   constructor(email, nickname, password) { Object.assign(this, { email, nickname, password, cookie: '', csrf: null }); }
   async request(path, method = 'GET', body) {
@@ -102,6 +117,11 @@ async function main() {
   pass(stage);
   stage = 'Accesso dentro APK';
   await loginUI(a); pass(stage);
+  if (process.env.APK_TEST_FOCUS === 'shared') {
+    stage = 'Preparazione budget per prova condivisa';
+    await a.request('/budgets/' + month, 'PUT', { amountCents: 100000, limits: {} });
+    pass(stage);
+  } else {
   stage = 'Salvataggio budget dal modulo APK';
   await top(); await tap('Budget mensile'); await fill(0, '1000'); await tap('Salva budget');
   await eventually(async () => (await a.request('/budgets/' + month)).amountCents === 100000);
@@ -131,6 +151,7 @@ async function main() {
   pass(stage);
   stage = 'Pagina statistiche dentro APK';
   await go('Statistiche', 'I tuoi numeri, più chiari.'); pass(stage);
+  }
   stage = 'Notifica rossa e accettazione invito dentro APK';
   const connection = await b.request('/shared/connections', 'POST', { nickname: a.nickname });
   await top(); await tap('Apri menu');
@@ -145,12 +166,12 @@ async function main() {
   const shared = await b.request(base + '/expenses', 'POST', { payerId: b.user.id, amountCents: 3000, myShareCents: 1800, date, note: 'QA_condivisa' });
   assert.equal((await a.request('/summary?month=' + month)).availableCents, 100000);
   assert.equal((await a.request(base + '/balance?month=' + month)).balanceCents, -1200);
-  await top(); await waitText('QA_condivisa');
+  await visibleSharedNote('QA_condivisa');
   await a.request(base + '/settlements', 'POST', { amountCents: 1200, date, note: 'QA_rimborso' });
   assert.equal((await a.request(base + '/balance?month=' + month)).balanceCents, 0);
   assert.equal((await a.request('/summary?month=' + month)).availableCents, 98800);
   assert.equal((await b.request('/summary?month=' + month)).availableCents, 98200);
-  await top(); await waitText('QA_rimborso'); pass(stage);
+  await visibleSharedNote('QA_rimborso'); pass(stage);
   stage = 'Persistenza sessione al riavvio APK';
   adb('shell', 'am', 'force-stop', 'it.duspicci.app');
   adb('shell', 'am', 'start', '-W', '-n', 'it.duspicci.app/.MainActivity');
@@ -167,7 +188,10 @@ async function main() {
   }
   assert.equal((await a.request(base + '/balance?month=' + month)).balanceCents, 0);
   pass(stage);
-  console.log('VERIFICA FUNZIONALE APK COMPLETATA: nessuno screenshot o contenuto personale pubblicato.');
+  if (issues.length) {
+    console.error('VERIFICA FUNZIONALE APK: controlli visivi da confermare: ' + issues.length);
+    process.exitCode = 1;
+  } else console.log('VERIFICA FUNZIONALE APK COMPLETATA: nessuno screenshot o contenuto personale pubblicato.');
 }
 main().catch((error) => {
   const code = /^[A-Z_0-9]+$/.test(error.message || '') ? error.message : 'CHECK_FAILED';

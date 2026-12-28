@@ -7,6 +7,14 @@ on:
         description: Tag della release APK da verificare
         required: true
         default: android-test-7
+      focus:
+        description: Ambito della verifica
+        required: true
+        default: full
+        type: choice
+        options:
+          - full
+          - shared
 
 permissions:
   contents: read
@@ -19,6 +27,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+      APK_TEST_FOCUS: ${{ github.event.inputs.focus }}
       ANDROID_SERIAL: emulator-5554
       ANDROID_USER_HOME: ${{ github.workspace }}/.android
       ANDROID_AVD_HOME: ${{ github.workspace }}/.android/avd
