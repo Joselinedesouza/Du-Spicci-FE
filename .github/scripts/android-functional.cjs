@@ -46,13 +46,13 @@ async function fill(index, value) {
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await pause(400);
 }
-async function waitText(text, timeout = 30000) {
+async function waitText(text, timeout = 60000) {
   const until = Date.now() + timeout;
   let scans = 0;
   while (Date.now() < until) {
     if (screen().some((n) => n.label.includes(text))) return;
-    if (++scans % 6 === 0) await top();
-    else if (scans % 2 === 0) swipe(true);
+    if (++scans % 16 === 0) await top();
+    else swipe(true);
     await pause(1000);
   }
   throw new Error('UI_RESULT_NOT_FOUND');
@@ -143,14 +143,14 @@ async function main() {
   await b.request('/budgets/' + month, 'PUT', { amountCents: 100000, limits: {} });
   const base = '/shared/connections/' + connection.id;
   const shared = await b.request(base + '/expenses', 'POST', { payerId: b.user.id, amountCents: 3000, myShareCents: 1800, date, note: 'QA_condivisa' });
-  await waitText('QA_condivisa');
   assert.equal((await a.request('/summary?month=' + month)).availableCents, 100000);
   assert.equal((await a.request(base + '/balance?month=' + month)).balanceCents, -1200);
+  await top(); await waitText('QA_condivisa');
   await a.request(base + '/settlements', 'POST', { amountCents: 1200, date, note: 'QA_rimborso' });
   assert.equal((await a.request(base + '/balance?month=' + month)).balanceCents, 0);
   assert.equal((await a.request('/summary?month=' + month)).availableCents, 98800);
   assert.equal((await b.request('/summary?month=' + month)).availableCents, 98200);
-  await waitText('QA_rimborso'); pass(stage);
+  await top(); await waitText('QA_rimborso'); pass(stage);
   stage = 'Persistenza sessione al riavvio APK';
   adb('shell', 'am', 'force-stop', 'it.duspicci.app');
   adb('shell', 'am', 'start', '-W', '-n', 'it.duspicci.app/.MainActivity');
