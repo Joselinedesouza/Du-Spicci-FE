@@ -1,0 +1,57 @@
+name: Verifica funzioni APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag della release APK da verificare
+        required: true
+        default: android-test-7
+
+permissions:
+  contents: read
+
+jobs:
+  avvio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+      ANDROID_SERIAL: emulator-5554
+      ANDROID_USER_HOME: ${{ github.workspace }}/.android
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.android/avd
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Scarica APK della build completata
+        run: gh release download "$RELEASE_TAG" --pattern 'DU-Spicci.apk'
+      - name: Configura strumenti Android
+        run: |
+          SDK_MANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          test -n "$SDK_MANAGER"
+          dirname "$SDK_MANAGER" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+      - name: Prepara emulatore gratuito
+        run: |
+          sudo chmod 666 /dev/kvm
+          sdkmanager 'system-images;android-35;google_apis;x86_64' 'emulator'
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --name duspicci-check --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --path "$ANDROID_AVD_HOME/duspicci-check.avd" --force
+          test -s "$ANDROID_AVD_HOME/duspicci-check.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/duspicci-check.avd" > "$ANDROID_AVD_HOME/duspicci-check.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx duspicci-check
+          nohup "$ANDROID_HOME/emulator/emulator" -avd duspicci-check -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 2048 -feature -Vulkan > emulator.log 2>&1 &
+      - name: Verifica processo Android e interfaccia
+        run: |
+          node .github/scripts/android-smoke.cjs
+      - name: Verifica operazioni reali nell'APK con due account fittizi
+        run: node .github/scripts/android-functional.cjs
+      - name: Diagnostica in caso di errore
+        if: failure()
+        run: |
+          tail -60 emulator.log || true
